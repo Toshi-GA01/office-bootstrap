@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Office 導入の案内</title>
+<!--
+  導入の案内のページ（Mac・Windows で 1 本）。導入の仕組み（入口の bootstrap-mac.sh・bootstrap.ps1 と、頭脳の wizard-setup.sh）が
+  段に入る直前に、同じフォルダの progress.js を officeGuide({"v":1,"os":"mac|win","step":"…","seq":<秒>,"msg":"…"}); の 1 行に書き換える。
+  このページはそれを 1.5 秒ごとと、前に出た時に読み直し、今の段の案内だけを出す（サーバーは立てない・file:// で開く）。
+  段の名前は下の <section data-step> と導入の仕組みの両方が使う（一致は検査が照らす）。知らない段の名前を受けたら「ターミナルの表示のとおりに」と出す。
+  画面の字は実物のまま載せる（英語の画面は英語の字のまま）。写真は使わない。個人の情報・取得元の住所を入れない（届け先ごとに中身を変えない）。
+  正本の決まり: 計画 Office-Kit/docs/plan/2026-12-04-plan-install-guide-page.md・契約 2026-12-04-office-kit-install-guide-page
+-->
+<style>
+  :root {
+    --ink: #16232E; --sub: #4A5B68; --line: #D9D3CA; --paper: #FFFFFF; --soft: #F6F4F0;
+    --navy: #1B3A5C; --wait: #6B7A87; --warn: #A8481A; --warn-bg: #FAF0E8; --done: #256B5E; --done-bg: #EAF4F1;
+    --term-bg: #1B232B; --term-ink: #F2F4F6;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--soft); color: var(--ink); line-height: 1.8; font-size: 17px;
+         font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 20px 48px; }
+
+  /* 上の帯 */
+  .top { background: var(--navy); color: #fff; }
+  .top .wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-top: 14px; padding-bottom: 14px; }
+  .brand { font-size: 18px; font-weight: 700; letter-spacing: .04em; }
+  .status { font-size: 15px; color: #DCE4EB; }
+
+  /* 今の段（大きな 1 枚） */
+  #steps { counter-reset: st; }
+  .step { background: var(--paper); border: 2px solid var(--navy); border-radius: 10px; padding: 22px 24px 20px; margin-top: 24px; }
+  .step[data-kind="wait"] { border-color: var(--wait); }
+  .step[data-kind="warn"] { border-color: var(--warn); background: var(--warn-bg); }
+  .step[data-kind="done"] { border-color: var(--done); background: var(--done-bg); }
+  .kind { display: inline-block; font-size: 15px; font-weight: 700; color: #fff; background: var(--navy); border-radius: 999px; padding: 1px 14px; margin-bottom: 6px; }
+  .step[data-kind="wait"] .kind { background: var(--wait); }
+  .step[data-kind="warn"] .kind { background: var(--warn); }
+  .step[data-kind="done"] .kind { background: var(--done); }
+  .step h2 { font-size: 25px; line-height: 1.45; margin: 0 0 12px; }
+  .step h3 { font-size: 17px; margin: 18px 0 6px; color: var(--sub); }
+  .step p { margin: 0 0 10px; }
+  .step ol, .step ul { margin: 0 0 10px; padding-left: 1.5em; }
+  .step li { margin-bottom: 8px; }
+  .step li > ul { margin-top: 6px; }
+  .note { font-size: 15px; color: var(--sub); }
+  .here { display: none; font-size: 15px; font-weight: 700; color: var(--navy); margin-left: 8px; }
+
+  /* ターミナルの字（画面のまま） */
+  .term { background: var(--term-bg); color: var(--term-ink); border-radius: 8px; padding: 12px 16px; margin: 6px 0 14px;
+          font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .term .q { color: #FFD58A; }
+  .say { display: inline; background: #EEF2F6; border-radius: 4px; padding: 1px 6px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15.5px; overflow-wrap: anywhere; }
+  kbd { display: inline-block; min-width: 1.6em; text-align: center; border: 1px solid #8C99A4; border-bottom-width: 2px; border-radius: 5px; background: #fff;
+        padding: 0 6px; font-family: inherit; font-size: 15px; line-height: 1.5; color: var(--ink); }
+  .btn-label { font-weight: 700; }
+
+  /* 止まった時の理由（導入の仕組みが書いた字をそのまま出す） */
+  .msg { display: none; background: #fff; border: 1px solid var(--warn); border-radius: 8px; padding: 12px 16px; margin: 4px 0 14px;
+         font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.on { display: block; }
+
+  /* 下の操作 */
+  .actions { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 20px; }
+  button { font: inherit; font-size: 16px; padding: 8px 18px; border-radius: 6px; border: 1px solid var(--wait); background: #fff; color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--navy); }
+  button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .foot { font-size: 15px; color: var(--sub); margin-top: 18px; }
+
+  /* 全部の手順 */
+  .allhead { display: none; }
+  .allhead h1 { font-size: 24px; margin: 26px 0 8px; }
+  .allhead p { margin: 0 0 10px; }
+
+  /* 見え方の切り替え */
+  body[data-view="live"] #steps > .step { display: none; }
+  body[data-view="live"] #steps > .step.current { display: block; }
+  body[data-view="live"] .only-all { display: none; }
+  body[data-view="all"] .allhead { display: block; }
+  body[data-view="all"] #steps > .step.special { display: none; }
+  body[data-view="all"] .only-live { display: none; }
+  body[data-view="all"] #steps > .step:not(.special):not(.aside) { counter-increment: st; }
+  body[data-view="all"] #steps > .step:not(.special):not(.aside) h2::before { content: counter(st) ". "; color: var(--sub); }
+  body[data-view="all"] #steps > .step.current .here { display: inline; }
+  body[data-view="all"] .msg { display: none; }
+  /* OS の出し分け（段そのものと、段の中の言い回しの両方） */
+  body[data-os="mac"] [data-os="win"], body[data-os="win"] [data-os="mac"] { display: none !important; }
+  /* 今の段は、段の OS の印が違っていても必ず出す（白紙にしない）。段の中の言い回しの出し分けは上のとおり */
+  body[data-view="live"] #steps > .step.current { display: block !important; }
+
+  @media (max-width: 520px) {
+    body { font-size: 16px; }
+    .wrap { padding: 0 14px 40px; }
+    .step { padding: 18px 16px 16px; }
+    .step h2 { font-size: 22px; }
+  }
+  @media print {
+    body { background: #fff; font-size: 11pt; }
+    .top, .actions, .foot, .only-live, .no-print { display: none !important; }
+    .wrap { max-width: none; padding: 0; }
+    .step { break-inside: avoid; border-width: 1px; margin-top: 12px; padding: 12px 16px; }
+    .step h2 { font-size: 15pt; }
+    .term { font-size: 9.5pt; }
+  }
+</style>
+</head>
+<body data-view="live" data-os="mac">
+<header class="top">
+  <div class="wrap">
+    <div class="brand">AI Office 導入の案内</div>
+    <div class="status" id="status" aria-live="polite">導入の進み具合を読んでいます…</div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="allhead">
+    <h1>導入の全部の手順</h1>
+    <p>導入の途中で出る画面と、すること・選ぶ答えを、出る順に全部載せています。印刷すると、紙の手順書になります。</p>
+    <p class="note">始める前の用意と、困った時の直し方は、導入用のページ（最初に 1 行をコピーしたページ）に載っています。</p>
+    <div class="actions no-print" style="margin-top:8px">
+      <button type="button" id="osMac" aria-pressed="false">Mac の手順</button>
+      <button type="button" id="osWin" aria-pressed="false">Windows の手順</button>
+      <button type="button" id="printBtn">印刷する</button>
+      <button type="button" id="backLive">今の手順の案内に戻る</button>
+    </div>
+  </div>
+
+  <div id="steps">
+
+    <!-- ===== 知らせを待つ（導入の仕組みからの知らせがまだ無い時） ===== -->
+    <section class="step special" data-step="_wait" data-kind="wait">
+      <div class="kind">待つだけ</div>
+      <h2>導入の仕組みからの知らせを待っています</h2>
+      <p>導入が進むと、ここに「今すること」が 1 つずつ出ます。このページは開いたままにしてください。</p>
+      <p class="note">この表示のまま変わらない時は、<span class="tw">ターミナル</span>の表示のとおりに進めてください。導入はこのページが無くても進められます。</p>
+    </section>
+
+    <!-- ===== 知らない段（このページより新しい導入の仕組みが書いた段） ===== -->
+    <section class="step special" data-step="_unknown" data-kind="wait">
+      <div class="kind">画面の表示のとおりに</div>
+      <h2>この手順の案内はまだありません</h2>
+      <p><span class="tw">ターミナル</span>の表示のとおりに進めてください。次の手順に進むと、また案内が出ます。</p>
+    </section>
+
+    <!-- ===== Windows: 管理者の権限で開き直す ===== -->
+    <section class="step" data-step="uac" data-os="win" data-kind="you">
+      <div class="kind">あなたの番</div><span class="here">← いまここ</span>
+      <h2>「ユーザー アカウント制御」で「はい」を押す</h2>
+      <div class="term">導入を始めます（Windows 側の準備）
+  途中で止まっても、導入の 1 行をもう一度実行すれば、続きから再開します。
+  ブラウザに導入の案内を開きました。この画面と見比べながら進めてください。
+<span class="q">管理者の権限で開き直します。「ユーザーアカウント制御」の確認が出たら「はい」を押してください</span></div>
+      <ol>
+        <li>画面の中央に「ユーザー アカウント制御」のウィンドウが出ます（「このアプリがデバイスに変更を加えることを許可しますか?」）→ <span class="btn-label">「はい」</span>を押す</li>
+        <li>名前とパスワードを入れる欄がある時（会社の PC など）は、PC の管理者に入れてもらう</li>
+        <li>新しいウィンドウが開き、続きはそちらに出ます。この後の案内では、このウィンドウを「<b>導入のウィンドウ</b>」と呼びます（ウィンドウのタイトルに「管理者」と付いています）</li>
+        <li>最初に 1 行を貼ったウィンドウは閉じて構いません</li>
+      </ol>
+    </section>
+
+    <!-- ===== 事前の確かめ ===== -->
+    <section class="step" data-step="precheck" data-os="both" data-kind="wait">
+      <div class="kind">待つだけ</div><span class="here">← いまここ</span>
+      <h2><span data-os="mac">この Mac</span><span data-os="win">この PC</span> で使えるかを確かめています</h2>
+      <div class="term" data-os="mac">この Mac で使えるかを確かめます（何も変えません）
+  ✓ macOS の版は足りています
+  ✓ この Mac の種類で使えます
+  ✓ 空き容量は足りています（◯◯GB）
+  ✓ GitHub につながります
+  ✓ Claude につながります
+  ✓ AI の道具の取得元 につながります
+  ✓ この Mac で使えます</div>
+      <div class="term" data-os="win">この PC で使えるかを確かめます（何も変えません）
+  ✓ Windows の版は足りています
+  ✓ 仮想化の機能が使えます
+  ✓ C ドライブの空きは足りています（◯◯GB）
+  ✓ GitHub につながります
+  ✓ Claude につながります
+  ✓ この PC で使えます</div>
+      <p>何もしなくて大丈夫です。数秒〜数十秒で次へ進みます。</p>
+      <p class="note">✗ の付いた行が出た時は、この案内が「止まりました」に変わり、直し方を出します。</p>
+    </section>
+
+    <!-- ===== Windows: Linux の土台を入れる ===== -->
+    <section class="step" data-step="wsl_install" data-os="win" data-kind="wait">
+      <div class="kind">待つだけ</div><span class="here">← いまここ</span>
+      <h2>Windows の中に、Linux の土台（Ubuntu）を入れています</h2>
+      <div class="term">Windows の中に、Linux の土台（Ubuntu）を入れます</div>
+      <p>何もしなくて大丈夫です。英語や進み具合の表示が流れます。数分〜十数分かかることがあります。</p>
+    </section>
+
+    <!-- ===== Windows: 再起動 ===== -->
+    <section class="step" data-step="reboot" data-os="win" data-kind="you">
+      <div class="kind">あなたの番</div><span class="here">← いまここ</span>
+      <h2>PC を再起動する</h2>
+      <div class="term">PC の再起動が要ります。再起動の後、続きが自動で始まります
+  （自動で始まらない時は、デスクトップの「セットアップを再開」をダブルクリックしてください）
+<span class="q">Enter を押すと再起動します:</span></div>
+      <ol>
+        <li>開いているほかのアプリの作業を保存して、閉じる</li>
+        <li>導入のウィンドウをクリックしてから <kbd>Enter</kbd> → PC が再起動する</li>
+        <li>Windows にサインインすると、続きが自動で始まる</li>
+        <li>「ユーザー アカウント制御」のウィンドウが出たら<span class="btn-label">「はい」</span></li>
+        <li>この案内もブラウザの新しいタブにもう一度開きます。古いタブが残っていたら閉じて構いません</li>
+      </ol>
+      <p class="note">サインインしてから 1 分ほど待っても始まらない時は、デスクトップの「セットアップを再開」をダブルクリックしてください。</p>
+    </section>
+
+    <!-- ===== Windows: Ubuntu の最初のユーザー ===== -->
+    <section class="step" data-step="ubuntu_user" data-os="win" data-kind="you">
+      <div class="kind">あなたの番</div><span class="here">← いまここ</span>
+      <h2>Ubuntu のユーザー名とパスワードを決める</h2>
+      <div class="term">Ubuntu の初期設定（ユーザー名とパスワードを決める）をします
+  これから開く黒い画面で、好きなユーザー名（半角英小文字）とパスワードを設定し、
+  設定が終わったらその画面を閉じて、ここで Enter を押してください。
+<span class="q">設定が終わったら Enter:</span></div>
+      <ol>
+        <li>黒い新しいウィンドウ（Ubuntu のウィンドウ）が開きます。しばらく待つと、英語で名前を聞かれます:
+          <span class="say">Create a default Unix user account:</span>（版によっては <span class="say">Enter new UNIX username:</span>）<br>
+          → 入力の切り替えが「あ」なら <kbd>半角/全角</kbd> を押して「A」にする → 名前を半角の英小文字で打って <kbd>Enter</kbd>（例: suzuki）</li>
+        <li><span class="say">New password:</span> → 決めたパスワードを打って <kbd>Enter</kbd>（打っても画面には何も出ません）</li>
+        <li><span class="say">Retype new password:</span> → 同じパスワードをもう一度打って <kbd>Enter</kbd></li>
+        <li><span class="say">passwd: password updated successfully</span> の後に、<span class="say">名前@PC の名前:~$</span> の形の行が出たら、その黒いウィンドウを右上の × で閉じる</li>
+        <li>導入のウィンドウに戻って <kbd>Enter</kbd></li>
+      </ol>
+      <p class="note">このパスワードはこの後も「パスワードを聞かれたら」の所で使います。忘れないように控えてください（Windows のパスワードとは別の物です）。</p>
+    </section>
+
+    <!-- ===== Windows: パスワードを聞かれる（何度か出る） ===== -->
+    <section class="step" data-step="sudo" data-os="win" data-kind="you">
+      <div class="kind">あなたの番</div><span class="here">← いまここ</span>
+      <h2>パスワードを聞かれたら、Ubuntu のパスワードを入れる</h2>
+      <div class="term">導入に使う道具を入れます（数分かかることがあります・パスワードを聞かれたら、Ubuntu のパスワードを入力）
+<span class="q">[sudo] password for （Ubuntu のユーザー名）:</span></div>
+      <ol>
+        <li><span class="say">[sudo] password for （名前）:</span> と出たら、Ubuntu の初期設定で決めたパスワードを打って <kbd>Enter</kbd>（打っても画面には何も出ません）</li>
+        <li>聞かれない時は、待つだけです</li>
+        <li><span class="say">Sorry, try again.</span> と出たら、打ち間違いです。もう一度打って <kbd>Enter</kbd></li>
+      </ol>
+      <p class="note">この手順は道具や部品を入れるたびに何度か出ます。1 行目の表示は場面ごとに変わります（「AI の道具を動かす土台を入れます」など）。</p>
+    </section>
+
+    <!-- ===== Mac: 道具を入れる（パスワードは要らない） ===== -->
+    <section class="step" data-step="tools_auto" data-os="mac" data-kind="wait">
+      <div class="kind">待つだけ</div><span class="here">← いまここ</span>
+      <h2>導入に使う道具を入れています</h2>
+      <div class="term">導入に使う道具を入れます（数分かかることがあります・パスワードは要りません）</div>
+      <p>何もしなくて大丈夫です。数分かかることがあります。</p>
+      <p class="note">後でもう 1 回、<span class="say">AI の道具を入れます（数分かかることがあります・パスワードは要りません）</span> と出て、同じように待つだけの手順があります。</p>
+    </section>
+
+    <!-- ===== GitHub につなぐ ===== -->
+    <section class="step" data-step="gh_login" data-os="both" data-kind="you">
+      <div class="kind">あなたの番</div><span class="here">← いまここ</span>
+      <h2>GitHub につなぐ（ブラウザでの作業）</h2>
+      <div class="term">GitHub につなぎます（ブラウザでの作業）
+  GitHub のアカウントが無い時は、先にブラウザで GitHub を開いて作ってください（無料）。
+  この後、画面に 8 桁のコードが出ます。開いたブラウザに、そのコードを入力してください。
+<span class="q">? Authenticate Git with your GitHub credentials? (Y/n)</span></div>
+      <ol>
+        <li><span class="say">? Authenticate Git with your GitHub credentials? (Y/n)</span> → 何も打たずに <kbd>Enter</kbd></li>
+        <li>8 桁のコードの行が出ます（<span class="say">! One-time code (XXXX-XXXX) copied to clipboard</span> か <span class="say">! First copy your one-time code: XXXX-XXXX</span>）。
+          XXXX-XXXX の所を紙などに控える</li>
+        <li><span class="say">Press Enter to open https://github.com/login/device in your browser...</span> → <kbd>Enter</kbd> → ブラウザに GitHub のページが開く<br>
+          <span class="note">開かない時は、ブラウザのアドレス欄に github.com/login/device と打って <kbd>Enter</kbd></span></li>
+        <li>GitHub のログインの画面が出たら、自分の GitHub のアカウントでログイン</li>
+        <li>コードを入れる画面（<span class="say">Device Activation</span>）→ 控えたコードを入れて <span class="btn-label">「Continue」</span></li>
+        <li><span class="say">Authorize GitHub CLI</span> の画面 → 緑の <span class="btn-label">「Authorize github」</span>を押す。パスワードや確認を求められたら、そのとおりにする</li>
+        <li><span class="say">Congratulations, you're all set!</span> などの終わりの画面が出たら、<span data-os="mac">Dock の「ターミナル」をクリックして、ターミナルに戻る</span><span data-os="win">タスクバーの導入のウィンドウをクリックして戻る</span></li>
+        <li><span class="say">✓ GitHub につながっています</span> と出て、自動で次へ進む</li>
+      </ol>
+      <p class="note">英語の <span class="say">! Did you know that …</span> の行はお知らせだけです。何もしなくて大丈夫です。</p>
+    </section>
+
+    <!-- ===== 全 PC 共通の決まりと道具を受け取る ===== -->
+    <section class="step" data-step="brain" data-os="both" data-kind="wait">
+      <div class="kind">待つだけ</div><span class="here">← いまここ</span>
+      <h2>全 PC 共通の決まりと道具を受け取っています</h2>
+      <div class="term">全 PC 共通の決まりと道具を受け取ります</div>
+      <p>ふつうは何もしなくて大丈夫です。</p>
+      <h3>次の表示が出た時だけ</h3>
+      <div class="term"><span class="q">まだ受信できません。招待のメールで「Accept invitation」を押してから Enter（やめる時は Ctrl+C）:</span></div>
+      <ol>
+        <li>GitHub から届いた招待のメールを全部開き、それぞれ本文の緑の<span class="btn-label">「Accept invitation」</span>を押す</li>
+        <li><span class="tw">ターミナル</span>に戻って <kbd>Enter</kbd></li>
+      </ol>
+      <p class="note">招待のメールが届いていない時は、自分の GitHub のアカウント名を管理者へ伝えて、招待を待ってください。</p>
+    </section>
+
+    <!-- ===== 組織の名前 ===== -->
+    <section class="step" data-step="org" data-os="both" data-kind="you">
+      <div class="kind">あなたの番</div><span class="here">← いまここ</span>
+      <h2>組織の名前を入れる</h2>
+      <div class="term">組織の名前を決めます
+  「◯◯-Office」の ◯◯ の部分です（半角の英数字・例: Suzuki、MarketingLab）
+<span class="q">  組織の名前を入力:</span></div>
+      <ol>
+        <li><span data-os="mac"><kbd>英数</kbd> キーを押してから</span><span data-os="win">入力の切り替えが「あ」なら <kbd>半角/全角</kbd> を押して「A」にしてから</span>、名前を半角の英数字で打って <kbd>Enter</kbd>（例: Suzuki）</li>
+        <li><span class="say">組織: ◯◯-Office</span> と出たら、自動で次へ進む</li>
+      </ol>
+      <p class="note">この名前がデスクトップにできる秘書のアイコンの名前になります（例: Suzuki-Office）。<span class="say">半角の英数字だけで入力してください</span> と出たら、打ち直してください。</p>
+    </section>
+
+    <!-- ===== Mac: ファイルを読む許可 ===== -->
+    <section class="step" data-step="tcc" data-os="mac" data-kind="you">
+      <div class="kind">あなたの番</div><span class="here">← いまここ</span>
+      <h2>Mac の許可のウィンドウで「許可」を押す</h2>
+      <div class="term">AI がこの Mac のファイル（デスクトップ・書類・ダウンロードなど）を読めるように、Mac の許可を確かめます
+  Mac が「“ターミナル” から、…へのアクセス権を求められています」などのウィンドウを出したら、「許可」を押してください（ウィンドウは 1 つずつ出ます）</div>
+      <p>ウィンドウは 1 つずつ出ます（最初の 2 つは左右に並んで出ることがあります）。出たウィンドウごとに、次のボタンを押します。</p>
+      <ul>
+        <li>「“ターミナル” から、“デスクトップ” フォルダ内のファイルへのアクセス権を求められています。」→ <span class="btn-label">「許可」</span></li>
+        <li>「“ターミナル” が “iCloud Drive” で管理されているファイルにアクセスしようとしています。」→ <span class="btn-label">「許可」</span></li>
+        <li>「“ターミナル” から、“ダウンロード” フォルダ内のファイルへのアクセス権を求められています。」→ <span class="btn-label">「許可」</span></li>
+        <li>「“ターミナル” から、“書類” フォルダ内のファイルへのアクセス権を求められています。」→ <span class="btn-label">「許可」</span></li>
+        <li>「“ターミナル” から、写真ライブラリへのアクセス権を求められています。」（出た時だけ）→ <span class="btn-label">「許可しない」</span></li>
+        <li>「“ターミナル” から、ほかのアプリからのデータへのアクセス権を求められています。」（出た時だけ）→ <span class="btn-label">「許可しない」</span></li>
+      </ul>
+      <p><span class="say">✓ AI がデスクトップ・書類・ダウンロード・iCloud Driveを読めます（Mac の許可が付いています）</span> と出たら、自動で次へ進みます。</p>
+      <p class="note">「許可」の所で「許可しない」を押してしまった時や、押す前にウィンドウが消えた時は、そのまま進めてください。<span class="say">…もう一度ウィンドウを出します。今度は「許可」を押してください。Enter を押すと出ます</span> と出たら <kbd>Enter</kbd> を押し、出たウィンドウで「許可」を押します。</p>
+    </section>
+
+    <!-- ===== 拡張機能を使うか ===== -->
+    <section class="step" data-step="mkt" data-os="both" data-kind="you">
+      <div class="kind">あなたの番</div><span class="here">← いまここ</span>
+      <h2>拡張機能を使うかに答える（y か n）</h2>
+      <div class="term">拡張機能を使うかどうかの確認（1 回だけ）
+  （ツールの名前）を、この PC で使えるようにしますか？
+  「はい」にすると、以後は常に最新版が自動で届きます（この時点で拡張の本体は入りません）。
+  使う予定が無ければ「いいえ」で構いません。後から変えられます。
+<span class="q">  使いますか？ [y/n]:</span></div>
+      <ol>
+        <li><span data-os="mac"><kbd>英数</kbd> キーを押してから</span><span data-os="win">入力を「A」にしてから</span>、管理者から「使う（y）」と言われていれば <b>y</b>、言われていなければ <b>n</b> と打って <kbd>Enter</kbd></li>
+        <li>n なら、自動で次へ進みます</li>
+        <li data-os="mac">y なら、画面の中央に Mac の管理者の確認のウィンドウが出ます（「AI Office: 拡張機能を自動で届ける設定を、この Mac に書き込みます。」）→ Mac の管理者の名前とパスワードを入れて <span class="btn-label">「OK」</span>。管理者でない方は、管理者に入れてもらう</li>
+        <li data-os="win">y なら、<span class="say">[sudo] password for （名前）:</span> と出ます → Ubuntu の初期設定で決めたパスワードを打って <kbd>Enter</kbd>（打っても画面には何も出ません）</li>
+      </ol>
+      <p class="note">後から変えたくなったら、秘書に伝えてください。</p>
+    </section>
+
+    <!-- ===== AI 用ブラウザの部品 ===== -->
+    <section class="step" data-step="browser_parts" data-os="both" data-kind="wait">
+      <div class="kind">待つだけ</div><span class="here">← いまここ</span>
+      <h2>AI 用ブラウザの部品を取ってきています</h2>
+      <div class="term">AI 用ブラウザの部品を確認し、不足分を取得しています（本体が無い場合は約 1GB・最長 50 分）…</div>
+      <p>何もしなくて大丈夫です。長い時は 50 分ほどかかります。終わるまで、PC のふたを閉じたり、スリープにしたりしないでください。</p>
+      <p class="note">待っている間、<span class="say">…◯ 分たちました（待っています）</span> と出ることがあります。止まってはいません。</p>
+    </section>
+
+    <!-- ===== AI の本体を入れる ===== -->
+    <section class="step" data-step="claude_install" data-os="both" data-kind="wait">
+      <div class="kind">待つだけ</div><span class="here">← いまここ</span>
+      <h2>AI の本体（Claude Code）を入れています</h2>
+      <div class="term">AI の本体（Claude Code）を入れます
+Setting up Claude Code...
+✔ Claude Code successfully installed!
+✅ Installation complete!</div>
+      <p>何もしなくて大丈夫です。英語の表示が流れます。</p>
+    </section>
+
+    <!-- ===== Claude にログイン ===== -->
+    <section class="step" data-step="claude_login" data-os="both" data-kind="you">
+      <div class="kind">あなたの番</div><span class="here">← いまここ</span>
+      <h2>Claude にログインする（ブラウザでの作業）</h2>
+      <div class="term">Claude にログインします（ブラウザでの作業）
+<span class="q">  Enter を押すとブラウザが開きます。Claude のアカウントでログインし、終わったらターミナルに戻ってください。</span></div>
+      <ol>
+        <li><kbd>Enter</kbd> を押す</li>
+        <li><span class="say">Opening browser to sign in…</span> と出て、ブラウザに Claude のページが開く</li>
+        <li>ログインの画面が出たら、会社から案内された Claude のアカウントでログイン</li>
+        <li>許可を求める画面が出たら、許可のボタン（<span class="btn-label">「Authorize」</span>など）を押す</li>
+        <li>ブラウザにコードが出て、貼るように言われた時だけ、そのコードをコピーし、<span class="tw">ターミナル</span>の <span class="say">Paste code here if prompted &gt;</span> の所に貼って <kbd>Enter</kbd>（貼り付けは <span data-os="mac"><kbd>⌘</kbd>＋<kbd>V</kbd></span><span data-os="win"><kbd>Ctrl</kbd>＋<kbd>V</kbd></span>）</li>
+        <li><span data-os="mac">Dock の「ターミナル」をクリックして、ターミナルに戻る</span><span data-os="win">タスクバーの導入のウィンドウをクリックして戻る</span> → <span class="say">✓ Claude にログインしてあります</span> と出て、自動で次へ進む</li>
+      </ol>
+      <p class="note">ブラウザが開かない時は、<span class="say">If the browser didn't open, visit:</span> の下の長い URL（https://claude.ai/oauth/authorize?… で始まる所）をマウスでなぞって選び、コピーして（<span data-os="mac"><kbd>⌘</kbd>＋<kbd>C</kbd></span><span data-os="win"><kbd>Ctrl</kbd>＋<kbd>C</kbd></span>）ブラウザのアドレス欄に貼ってください。</p>
+    </section>
+
+    <!-- ===== ログインの後の自動の段 ===== -->
+    <section class="step" data-step="auto_after" data-os="both" data-kind="wait">
+      <div class="kind">待つだけ</div><span class="here">← いまここ</span>
+      <h2>残りを自動で進めています（数分）</h2>
+      <div class="term">記録の保管庫（非公開）を GitHub に作ります
+この PC の設定を作ります
+AI の本体に、組織の仕組みをつなぎます
+定時の仕事を最新にします
+最終自己検査をします</div>
+      <p>何もしなくて大丈夫です。最後に、導入が済んだかを項目ごとに自動で確かめます（<span class="say">最終自己検査</span>）。</p>
+      <p class="note" data-os="mac">画面の右上に「バックグラウンド項目が追加されました」などの Mac の通知が出ることがあります。押さなくて大丈夫です。</p>
+    </section>
+
+    <!-- ===== Windows: 定時の仕事とアイコン ===== -->
+    <section class="step" data-step="win_tasks" data-os="win" data-kind="wait">
+      <div class="kind">待つだけ</div><span class="here">← いまここ</span>
+      <h2>Windows の定時の仕事とアイコンを用意しています</h2>
+      <div class="term">Windows の定時の仕事を用意します（記録の自動の保存と受け取りなど）
+デスクトップにアイコンを作ります</div>
+      <p>何もしなくて大丈夫です。「ユーザー アカウント制御」のウィンドウが出た時は<span class="btn-label">「はい」</span>を押してください。</p>
+    </section>
+
+    <!-- ===== 終わり ===== -->
+    <section class="step" data-step="done" data-os="both" data-kind="done">
+      <div class="kind">終わりました</div><span class="here">← いまここ</span>
+      <h2>導入が終わりました → 秘書を開く</h2>
+      <div class="term" data-os="mac">最終自己検査の結果: 合格 ◯◯ 項目・不合格 0 項目
+すべての検査に合格しました。
+この Mac の準備は完了です
+  デスクトップの「◯◯-Office」をダブルクリックし（またはターミナルで office と入力し）、
+  開いた画面で /office と打つと、秘書との組織づくりが始まります。</div>
+      <div class="term" data-os="win">導入が終わりました
+  デスクトップの「◯◯-Office」をダブルクリックし、開いた画面で /office と打つと、
+  秘書との組織づくりが始まります。おつかれさまでした。
+<span class="q">Enter で終了:</span></div>
+      <ol>
+        <li data-os="mac">ターミナルのウィンドウを閉じる（<kbd>⌘</kbd>＋<kbd>W</kbd>）</li>
+        <li data-os="win">導入のウィンドウで <kbd>Enter</kbd>（ウィンドウが閉じる）</li>
+        <li>デスクトップの「◯◯-Office」（学帽のフクロウの絵）をダブルクリック → 新しいウィンドウが開く</li>
+        <li><span class="say">初回起動です。開いた画面で /office と打つと、秘書との組織づくりが始まります</span> と出る（まだ何も打たない）</li>
+        <li>初めての時だけ、英語で確認を求める画面が出ることがあります。出たものだけ、次のとおりに答えます。
+          <ul>
+            <li><span class="say">WARNING: Claude Code running in Bypass Permissions mode</span> → <kbd>↓</kbd> を 1 回押して <span class="say">Yes, I accept</span> に ❯ を合わせ <kbd>Enter</kbd></li>
+            <li><span class="say">Choose the text style that looks best with your terminal</span> → そのまま <kbd>Enter</kbd></li>
+            <li><span class="say">Security notes:</span> → <kbd>Enter</kbd></li>
+            <li><span class="say">Use Claude Code's terminal setup?</span> → <kbd>↓</kbd> を押して <span class="say">2. No, maybe later with /terminal-setup</span> に ❯ を合わせ <kbd>Enter</kbd>（1 番の Yes のまま Enter を押さない）</li>
+            <li><span class="say">Quick safety check: Is this a project you created or one you trust?</span> → <kbd>↓</kbd> を押して <span class="say">Yes, I trust this folder</span> に ❯ を合わせ <kbd>Enter</kbd></li>
+            <li data-os="mac">Mac の許可のウィンドウ（「写真ライブラリ」「ほかのアプリからのデータ」）→ <span class="btn-label">「許可しない」</span>。それ以外の許可のウィンドウ → <span class="btn-label">「許可」</span></li>
+          </ul>
+        </li>
+        <li>入力の欄（❯ の行）が出たら、<span data-os="mac"><kbd>英数</kbd> キーを押してから</span><span data-os="win">入力を「A」にしてから</span> <b>/office</b> と打って <kbd>Enter</kbd></li>
+        <li>秘書があいさつして、あなたの仕事・目標・困りごとを聞きます。思ったままに答えてください</li>
+      </ol>
+      <p class="note">この案内のページは閉じて構いません。次からは、デスクトップの「◯◯-Office」をダブルクリックするだけで秘書が開きます。</p>
+    </section>
+
+    <!-- ===== 止まった ===== -->
+    <section class="step aside" data-step="error" data-os="both" data-kind="warn">
+      <div class="kind">止まりました</div><span class="here">← いまここ</span>
+      <h2>導入が止まりました → 直してから、もう一度始める</h2>
+      <p class="only-all">途中で ✗ の付いた行が出て止まった時は、次のとおりにします。</p>
+      <p class="only-live">下の枠の中身は<span class="tw">ターミナル</span>に出た理由と直し方と同じです。</p>
+      <pre class="msg" id="msg"></pre>
+      <ol>
+        <li>✗ の行のすぐ下の <span class="say">対処:</span> のとおりにする<span data-os="mac">。<b>office-update</b> と入力して <span class="say">すべての検査に合格しました。</span> と出た時は、これで導入は終わりです。2 はせずに、手順「導入が終わりました → 秘書を開く」<span class="only-live">（下の「全部の手順を見る」を押すと出ます）</span>へ進む</span></li>
+        <li data-os="mac">最初に貼った 1 行を、もう一度ターミナルに貼って <kbd>Enter</kbd>（続きから再開します。最初からやり直しにはなりません）</li>
+        <li data-os="win">最初と同じやり方で、導入の 1 行をもう一度実行する（続きから再開します。最初からやり直しにはなりません）</li>
+        <li>分からない時や、同じところで何度も止まる時は、<span class="tw">ターミナル</span>の画面のスクリーンショットを撮って管理者へ送る。
+          撮り方: <span data-os="mac"><kbd>⌘</kbd>＋<kbd>Shift</kbd>＋<kbd>4</kbd> → スペースキーを 1 回 → 撮りたいウィンドウを 1 回クリック（スクリーンショットはデスクトップに保存されます）</span><span data-os="win"><kbd>Windows</kbd>＋<kbd>Shift</kbd>＋<kbd>S</kbd> → 撮りたい所を囲む → 右下に出る通知から保存</span></li>
+      </ol>
+    </section>
+
+  </div>
+
+  <div class="actions only-live">
+    <button type="button" id="showAll">全部の手順を見る</button>
+  </div>
+  <p class="foot only-live">この案内と<span class="tw">ターミナル</span>の表示が違う時は、<span class="tw">ターミナル</span>の表示のとおりに進めてください。</p>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var body = document.body;
+  var steps = Object.create(null);            // 段の名前 → その段の section（このページが知っている段）
+  Array.prototype.forEach.call(document.querySelectorAll('#steps > .step'), function (s) { steps[s.getAttribute('data-step')] = s; });
+  var state = { step: '', seq: -1, os: '', msg: '', at: null };
+  var view = 'live';
+  var viewOs = /Windows/i.test(navigator.userAgent) ? 'win' : 'mac';   // 知らせが来る前・全部の手順で使う OS
+
+  // 導入の仕組みが書く progress.js が呼ぶ
+  window.officeGuide = function (o) {
+    if (!o || typeof o !== 'object') return;
+    var seq = Number(o.seq) || 0;
+    if (seq < state.seq) return;                                       // 先の知らせより古い物は使わない
+    var step = (o.v === 1 && typeof o.step === 'string') ? o.step : '_unknown';
+    var os = o.os === 'win' ? 'win' : (o.os === 'mac' ? 'mac' : state.os);
+    var msg = typeof o.msg === 'string' ? o.msg : '';
+    var changed = step !== state.step || msg !== state.msg || os !== state.os;
+    // 時刻は導入の仕組みが知らせた時（seq は書いた時の秒）。読んだ時刻にすると、導入が止まってもページが動いているように見える
+    if (seq !== state.seq || !state.at) state.at = seq > 1e9 ? new Date(seq * 1000) : new Date();
+    state.seq = seq; state.step = step; state.os = os; state.msg = msg;
+    if (os) viewOs = view === 'live' ? os : viewOs;
+    render(changed);
+  };
+
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function curSection() {
+    if (!state.step) return steps._wait;
+    if (state.step.charAt(0) !== '_' && steps[state.step]) return steps[state.step];
+    return steps._unknown;
+  }
+  function render(changed) {
+    var os = view === 'live' ? (state.os || viewOs) : viewOs;
+    body.setAttribute('data-os', os);
+    body.setAttribute('data-view', view);
+    Array.prototype.forEach.call(document.querySelectorAll('.tw'), function (e) { e.textContent = os === 'win' ? '導入のウィンドウ' : 'ターミナル'; });
+    var cur = curSection();
+    Array.prototype.forEach.call(document.querySelectorAll('#steps > .step.current'), function (e) { if (e !== cur) e.classList.remove('current'); });
+    cur.classList.add('current');
+    var m = document.getElementById('msg');
+    m.textContent = state.step === 'error' ? state.msg : '';
+    m.classList.toggle('on', state.step === 'error' && state.msg !== '');
+    var h = cur.querySelector('h2');
+    document.title = (h ? h.textContent + ' — ' : '') + 'AI Office 導入の案内';
+    var st = document.getElementById('status');
+    if (state.at) {
+      var t = state.at;
+      st.textContent = (state.os === 'win' ? 'Windows' : 'Mac') + ' の導入・最後の知らせ ' + two(t.getHours()) + ':' + two(t.getMinutes()) + ':' + two(t.getSeconds());
+    } else {
+      st.textContent = '導入の仕組みからの知らせを待っています';
+    }
+    document.getElementById('osMac').setAttribute('aria-pressed', String(os === 'mac'));
+    document.getElementById('osWin').setAttribute('aria-pressed', String(os === 'win'));
+    document.getElementById('backLive').style.display = state.step ? '' : 'none';
+    if (changed && view === 'live') window.scrollTo(0, 0);           // 段が変わったら上に戻す
+  }
+
+  // 同じフォルダの progress.js を読み直す（file:// で開くので fetch ではなく script 要素で読む）
+  function load() {
+    var s = document.createElement('script');
+    s.charset = 'utf-8';
+    s.src = 'progress.js?n=' + Date.now();
+    s.onload = s.onerror = function () { if (s.parentNode) s.parentNode.removeChild(s); };
+    document.head.appendChild(s);
+  }
+
+  document.getElementById('showAll').addEventListener('click', function () { view = 'all'; viewOs = state.os || viewOs; render(false); window.scrollTo(0, 0); });
+  document.getElementById('backLive').addEventListener('click', function () { view = 'live'; render(false); window.scrollTo(0, 0); });
+  document.getElementById('osMac').addEventListener('click', function () { viewOs = 'mac'; render(false); });
+  document.getElementById('osWin').addEventListener('click', function () { viewOs = 'win'; render(false); });
+  document.getElementById('printBtn').addEventListener('click', function () { window.print(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+  window.addEventListener('focus', load);
+
+  render(false);
+  load();
+  setInterval(load, 1500);
+})();
+</script>
+</body>
+</html>
