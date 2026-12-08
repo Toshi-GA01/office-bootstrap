@@ -1,13 +1,13 @@
 ﻿# =============================================================================
-# bootstrap.ps1 — ◯◯-Office 導入の起動ファイル（オーナーがスタッフへ直接渡す 1 ファイル）
+# bootstrap.ps1 — ◯◯-Office の導入で最初に実行するファイル（オーナーがスタッフに直接渡す 1 ファイル）
 #
-# 使い方（スタッフ）: このファイルを右クリック →「PowerShell で実行」
-# 機能: 事前適合チェック → WSL2/Ubuntu 導入（再起動またぎ自動再開）→
-#       Ubuntu 内ウィザードへ引き継ぎ → 定時ジョブ登録 → デスクトップショートカット
-# 互換: Windows 標準 PowerShell 5.1（追加導入不要）。全ステップ冪等（再実行安全）
+# 使い方（スタッフ）: このファイルを右クリックして「PowerShell で実行」を選ぶ
+# 処理の流れ: この PC で使えるかの事前チェック → WSL2/Ubuntu の導入（再起動をまたいで自動で再開）→
+#       Ubuntu 内のウィザードへ引き継ぐ → 定期ジョブの登録 → デスクトップのショートカット作成
+# 対応: Windows 標準の PowerShell 5.1（追加のインストールは不要）。全ステップが冪等で、何度実行しても安全
 # =============================================================================
 
-# ---- 設定（この 2 行のみ環境依存・オーナーが配布前に確認） -------------------
+# ---- 設定（環境によって変わるのはこの 2 行だけ。配布の前にオーナーが確認する） ----
 $BrainRepo = "https://github.com/Toshi-GA01/office-core.git"
 $Distro    = "Ubuntu"
 
@@ -18,20 +18,21 @@ New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
 
 function Say([string]$m)  { Write-Host "`n$m" -ForegroundColor Cyan }
 function Info([string]$m) { Write-Host "  $m" }
-# 画面の形（2026-11-16・見張りの文の決まり）: ✗ と「対処:」は続く導入の道具・最終自己検査と同じ形。
-# 工程の番号・番地・英字の名前は人に向けた行に出さず、要る時だけ「詳しく:」の行に分ける（管理者が読む記録）
+# 画面の表示形式（2026-11-16 のフックのメッセージの書き方の決まり）: ✗ と「対処:」は、この後に動く導入スクリプトや
+# 最終自己検査と同じ形にする。工程の番号・アドレス・英字の名前は利用者向けの行に出さず、
+# 必要な時だけ「詳しく:」の行に分けて書く（管理者が読む記録）
 function Ng([string]$m, [string]$fix, [string]$detail) {
   Write-Host "  ✗ $m" -ForegroundColor Red
   if ($fix) { Write-Host "    対処: $fix" -ForegroundColor Yellow }
   if ($detail) { Write-Host "    詳しく: $detail" }
 }
-# 対処の決まり文句（導入の道具 wizard-setup.sh・健康診断と同じ字）
+# 「対処:」の定型文（導入スクリプト wizard-setup.sh や健康診断と同じ文言にする）
 $FixAdmin = "この画面を撮って管理者へ送ってください（ご自身での操作は要りません）"
 $FixRetry = "導入の 1 行を、もう一度実行してください（続きから再開します）"
 function Mark([string]$s) { if (-not (Test-Path $StateFile) -or -not (Select-String -Quiet -Pattern "^$s$" -Path $StateFile)) { Add-Content $StateFile $s } }
 function Done([string]$s) { (Test-Path $StateFile) -and (Select-String -Quiet -Pattern "^$s$" -Path $StateFile) }
 
-# どんな予期しないエラーでも「表示して止まる」（黙って窓が閉じるのは禁止・2026-08-17 実機事故）
+# どんな予期しないエラーでも「表示して止まる」（何も表示せずにウィンドウが閉じるのは禁止。2026-08-17 に実機で起きた事故による）
 trap {
   Say "✗ 思わぬ問題が起きたので、止まりました"
   Info "対処: ${FixRetry}。同じ表示が続く時は、${FixAdmin}"
@@ -51,7 +52,7 @@ if (-not $IsAdmin) {
   exit 0
 }
 
-# ---- P1: 事前適合チェック -----------------------------------------------------
+# ---- P1: この PC で使えるかの事前チェック ---------------------------------------
 Say "この PC で使えるかを確かめます（何も変えません）"
 $ok = $true
 $build = [System.Environment]::OSVersion.Version.Build
@@ -61,13 +62,13 @@ else { $ok = $false; Ng "Windows の版が古いです" "Windows Update で最�
 $hv = (Get-CimInstance Win32_ComputerSystem).HypervisorPresent
 $vt = (Get-CimInstance Win32_Processor | Select-Object -First 1).VirtualizationFirmwareEnabled
 if ($hv -or $vt) { Info "✓ 仮想化の機能が使えます" }
-else { $ok = $false; Ng "仮想化の機能が切られているようです" "会社から支給された PC なら、導入ガイドの付録の依頼文を IT 部門へ送ってください。ほかの PC なら、${FixAdmin}" "PC を起動する時の BIOS/UEFI の設定で Virtualization（VT-x / SVM）を有効にする" }
+else { $ok = $false; Ng "仮想化の機能が無効になっているようです" "会社から支給された PC なら、導入ガイドの付録の依頼文を IT 部門へ送ってください。ほかの PC なら、${FixAdmin}" "PC を起動する時の BIOS/UEFI の設定で Virtualization（VT-x / SVM）を有効にする" }
 
 $free = [math]::Round((Get-PSDrive C).Free / 1GB, 1)
 if ($free -ge 10) { Info "✓ C ドライブの空きは足りています（${free}GB）" }
 else { $ok = $false; Ng "C ドライブの空きが足りません（今の空き: ${free}GB）" "C ドライブを 10GB 以上空けてから、導入の 1 行をもう一度実行してください" }
 
-# 送り先は呼び名で言う（番地は「詳しく:」）。確かめる番地の一覧は変えない
+# 接続先は利用者に分かる名前で表示する（ホスト名は「詳しく:」の行に出す）。確かめるホストの一覧は変えない
 $siteName = @{ "github.com" = "GitHub"; "claude.ai" = "Claude" }
 foreach ($h in @("github.com", "claude.ai")) {
   $reachable = $false
@@ -75,9 +76,9 @@ foreach ($h in @("github.com", "claude.ai")) {
     $null = Invoke-WebRequest -Uri "https://$h" -Method Head -TimeoutSec 10 -UseBasicParsing
     $reachable = $true
   } catch {
-    # サーバーが HTTP 応答（403 等）を返した＝ネットワークは到達できている → 合格。
-    # claude.ai は自動アクセス対策で HEAD に 403 を返すことがある（2026-08-17 実機で実証）。
-    # 到達失敗（DNS 不可・タイムアウト・接続拒否）のときだけ Response が null になる
+    # サーバーが HTTP の応答（403 など）を返したなら、ネットワークはつながっているので合格とする。
+    # claude.ai は自動アクセス対策で、HEAD に 403 を返すことがある（2026-08-17 に実機で確認）。
+    # 届かなかった時（DNS で名前を引けない・タイムアウト・接続拒否）だけ、Response が null になる
     if ($null -ne $_.Exception.Response) { $reachable = $true }
   }
   if ($reachable) { Info ("✓ " + $siteName[$h] + " につながります") }
@@ -86,12 +87,12 @@ foreach ($h in @("github.com", "claude.ai")) {
 if (-not $ok) { Say "✗ この PC では、まだ導入を始められません。上の ✗ の項目のすぐ下にある「対処:」のとおりにしてください"; Read-Host "Enter で終了"; exit 1 }
 Info "✓ この PC で使えます"
 
-# ---- P2: WSL2 + Ubuntu 導入（再起動またぎ対応） -------------------------------
+# ---- P2: WSL2 と Ubuntu の導入（再起動をまたいでも続きから進める） ---------------
 $wslReady = $false
 try { $null = wsl.exe -d $Distro -e true 2>$null; if ($LASTEXITCODE -eq 0) { $wslReady = $true } } catch {}
 if (-not $wslReady) {
   Say "Windows の中に、Linux の土台（Ubuntu）を入れます"
-  # 再起動後の自動再開を仕込む（RunOnce）＋保険のデスクトップショートカット
+  # 再起動の後に自動で再開するよう RunOnce に登録し、念のためデスクトップにもショートカットを置く
   $resume = "powershell.exe -ExecutionPolicy Bypass -File `"$PSCommandPath`""
   Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce" -Name "OfficeKitResume" -Value $resume
   $ws = New-Object -ComObject WScript.Shell
@@ -107,7 +108,7 @@ if (-not $wslReady) {
 }
 Info "✓ Linux の土台（Ubuntu）が入っています"
 
-# ---- P2b: Ubuntu の初期ユーザー確認 ------------------------------------------
+# ---- P2b: Ubuntu の初期ユーザーの確認 ----------------------------------------
 $wu = (wsl.exe -d $Distro -e whoami 2>$null | Select-Object -First 1)
 if (-not $wu -or $wu -eq "root") {
   Say "Ubuntu の初期設定（ユーザー名とパスワードを決める）をします"
@@ -120,12 +121,12 @@ if (-not $wu -or $wu -eq "root") {
 }
 Info "✓ Ubuntu のユーザーが用意してあります（${wu}）"
 
-# ---- P3: Ubuntu 内ウィザードへ引き継ぎ ---------------------------------------
+# ---- P3: Ubuntu 内のウィザードへ引き継ぐ -------------------------------------
 if (-not (Done "P3")) {
   Say "Ubuntu 内のセットアップを始めます（ここからは、画面の日本語の案内どおりに進めてください）"
   $stage1 = @'
 set -u
-# 画面の文は導入の道具（wizard-setup.sh）の同じ場面の字にそろえる（同じ画面に続けて出る）
+# 画面に出す文は、導入のスクリプト（wizard-setup.sh）の同じ場面の文言にそろえる（同じ画面に続けて表示されるため）
 echo ""
 echo "導入に使う道具を入れます（数分かかることがあります・パスワードを聞かれたら、この PC のパスワードを入力）"
 until sudo apt-get update -qq && sudo apt-get install -y -qq gh git curl >/dev/null; do
@@ -134,7 +135,7 @@ until sudo apt-get update -qq && sudo apt-get install -y -qq gh git curl >/dev/n
   echo "  対処: パスワードとインターネットを確かめてから Enter を押すと、もう一度試します（やめる時は Ctrl+C。導入の 1 行をもう一度実行すれば、続きから再開します）"
   read -r _
 done
-# gh 不在のまま下の接続ループへ進むと無限ループになる（2026-08-17 実機事故）。ここで必ず止める
+# gh が無いまま下の接続のループへ進むと、無限ループになる（2026-08-17 に実機で起きた事故）。ここで必ず止める
 command -v gh >/dev/null 2>&1 || { echo "✗ GitHub につなぐ道具を入れられませんでした"
   echo "  対処: この画面を撮って管理者へ送ってください（ご自身での操作は要りません）"
   echo "  詳しく: gh が無い"; exit 1; }
@@ -152,7 +153,7 @@ if [ ! -d "$HOME/.claude-brain/.git" ]; then
     printf '  まだ受信できません。招待のメールで「Accept invitation」を押してから Enter（やめる時は Ctrl+C）: '; read -r _
   done
 fi
-# 再実行時は頭脳を最新化してから走る（配信済みの修正を確実に反映・ff のみ＝安全）
+# 再実行の時は、brain を最新にしてから実行する（配信済みの修正を確実に反映する。fast-forward だけなので安全）
 git -C "$HOME/.claude-brain" pull --ff-only -q 2>/dev/null || true
 exec bash "$HOME/.claude-brain/wizard-setup.sh"
 '@
@@ -168,10 +169,10 @@ exec bash "$HOME/.claude-brain/wizard-setup.sh"
 }
 Info "✓ Ubuntu 内のセットアップが済んでいます"
 
-# ---- P4: 定時ジョブの登録（PC 起動中に自動で回る仕組み） ----------------------
-# 定義の単一ソースは頭脳側 office-tasks-converge.sh（間隔・時刻の変更は配信だけで
-# 既存機にも自動反映される・2026-08-18）。ここは収束の実行と結果確認のみを行う。
-# 通常はウィザード S9b で登録済み＝ここは照合のみで即完了（再実行の取り残し保険）
+# ---- P4: 定期ジョブの登録（PC が起動している間、自動で動くジョブ） ----------------
+# ジョブの定義は brain 側の office-tasks-converge.sh だけに置く（間隔や時刻を変えても、配信するだけで
+# 導入済みの PC にも自動で反映される。2026-08-18）。ここではそれを実行して登録を揃え、結果を確かめるだけ。
+# 通常はウィザードの S9b で登録済みなので、ここは照合だけですぐ終わる（再実行の時に登録が漏れないための保険）
 Say "Windows の定時の仕事を用意します（記録の自動の保存と受け取りなど）"
 wsl.exe -d $Distro -u $wu -- bash -lc "bash ~/.claude-brain/office-tasks-converge.sh"
 if ($LASTEXITCODE -ne 0) { Ng "Windows の定時の仕事を用意できませんでした" $FixRetry; Read-Host "Enter で終了"; exit 1 }
@@ -183,9 +184,9 @@ $oname = (wsl.exe -d $Distro -u $wu -e cat /home/$wu/.claude/office-name 2>$null
 if (-not $oname) { $oname = "Office" }
 $ws2 = New-Object -ComObject WScript.Shell
 $sc = $ws2.CreateShortcut((Join-Path $ws2.SpecialFolders("Desktop") "$oname-Office.lnk"))
-# Windows Terminal exists -> launch through it so Shift+Enter inserts a newline.
-# Leaving the host to the system default can pick the legacy console, which cannot
-# distinguish Shift+Enter from Enter (2026-09-04, reported from a staff PC).
+# Windows ターミナルがある時は、それを通して起動する（Shift+Enter で改行できるようにするため）。
+# 起動先をシステムの既定に任せると古いコンソールが選ばれることがあり、そこでは Shift+Enter と Enter を
+# 区別できない（2026-09-04、スタッフの PC からの報告）。
 $wtExe = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps\wt.exe"
 if (Test-Path $wtExe) {
   $sc.TargetPath = $wtExe
@@ -194,9 +195,9 @@ if (Test-Path $wtExe) {
   $sc.TargetPath = "wsl.exe"
   $sc.Arguments  = "-d $Distro -u $wu -- bash -lic office"
 }
-# The wt.exe above is an app execution alias with no icon of its own, so without an explicit icon
-# the shortcut shows a blank page. Use the WSL penguin (the launcher's icon before 2026-09-04).
-# Same rule as office-launcher-converge.sh, which restores it on machines installed earlier.
+# 上の wt.exe はアプリ実行エイリアスで、それ自体のアイコンを持たない。アイコンを明示しないと、
+# ショートカットのアイコンが白紙のページになる。WSL のペンギン（2026-09-04 より前のランチャーのアイコン）を使う。
+# office-launcher-converge.sh も同じ規則で、それより前に導入した PC のアイコンを元に戻す。
 $wslIco = Join-Path $env:SystemRoot "System32\wsl.exe"
 if (Test-Path $wslIco) { $sc.IconLocation = "$wslIco,0" }
 $sc.Description = "秘書を起動（$oname-Office）"
